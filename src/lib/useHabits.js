@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHabits, saveHabits, subscribeHabits } from './habits.js'
 import { applyOp } from './ops.js'
+import { isInstalled, signInReturn, startRedirect } from './redirect.js'
 
 // Какой аккаунт подключён на этом устройстве. Нет записи — Firebase вообще не загружается.
 const UID_KEY = 'atomic-habits:uid'
@@ -19,6 +20,7 @@ const ERRORS = {
   'auth/popup-closed-by-user': 'Окно входа закрыто. Попробуйте снова, когда будете готовы.',
   'auth/cancelled-popup-request': 'Окно входа закрыто. Попробуйте снова, когда будете готовы.',
   'auth/network-request-failed': 'Нет связи с Google. Проверьте интернет и попробуйте снова.',
+  'redirect/stale': 'Вход не завершён. Нажмите «Войти через Google» ещё раз.',
   unavailable: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.',
 }
 const explain = (e) => ERRORS[e?.code] ?? `Не получилось включить синхронизацию (${e?.code ?? 'неизвестная ошибка'}).`
@@ -93,12 +95,12 @@ export function useHabits(today) {
     else c.queue?.push(op)
   }, [fail])
 
-  const signIn = useCallback(async () => {
+  const complete = useCallback(async (getUser) => {
     setSync({ status: 'connecting' })
     let cloud
     try {
       cloud = await loadCloud()
-      const user = await cloud.signIn()
+      const user = await getUser(cloud)
       conn.current.queue = []
       await cloud.firstSync(user.uid, latest.current)
       localStorage.setItem(UID_KEY, user.uid)
@@ -110,6 +112,25 @@ export function useHabits(today) {
       setSync({ status: 'off', error: explain(e) })
     }
   }, [connect])
+
+  const signIn = useCallback(() => {
+    if (!isInstalled()) return complete((cloud) => cloud.signIn())
+    setSync({ status: 'connecting' })
+    startRedirect()
+  }, [complete])
+
+  // Возврат со страницы входа Google
+  const returned = useRef(signInReturn)
+  useEffect(() => {
+    const result = returned.current
+    returned.current = null
+    if (result?.idToken) complete((cloud) => cloud.signInWithToken(result.idToken))
+    else if (result) setSync({ status: 'off', error: explain({ code: result.error }) })
+    // Вернулись кнопкой «Назад», не войдя
+    const onShow = (e) => e.persisted && !conn.current.uid && location.reload()
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [complete])
 
   const signOut = useCallback(async () => {
     const c = conn.current

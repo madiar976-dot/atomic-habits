@@ -3,6 +3,7 @@ import { deleteToken, getMessaging, getToken, isSupported } from 'firebase/messa
 import { deleteDoc, doc, getDoc, getFirestore, setDoc } from 'firebase/firestore'
 import { getApp } from 'firebase/app'
 import { toKey } from './dates.js'
+import { isInstalled } from './redirect.js'
 
 const DEVICE_KEY = 'atomic-habits:device'
 
@@ -18,7 +19,6 @@ function deviceId() {
 const deviceDoc = (uid) => doc(getFirestore(getApp()), 'users', uid, 'devices', deviceId())
 
 export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
-const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
 
 /** 'ok' | 'install' (iPhone: сначала на экран «Домой») | 'unsupported' */
 export async function pushSupport() {
