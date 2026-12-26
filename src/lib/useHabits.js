@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHabits, saveHabits, subscribeHabits } from './habits.js'
 import { applyOp } from './ops.js'
 import { loadPart } from './update.js'
-import { isInstalled, signInReturn, startRedirect } from './redirect.js'
+import { signInReturn, startRedirect } from './redirect.js'
 
 // Какой аккаунт подключён на этом устройстве. Нет записи — Firebase вообще не загружается.
 const UID_KEY = 'atomic-habits:uid'
@@ -17,14 +17,13 @@ const readUid = () => {
 export const loadCloud = () => loadPart(() => import('./cloud.js'))
 
 const ERRORS = {
-  'auth/popup-blocked': 'Браузер заблокировал окно входа. Разрешите всплывающие окна и попробуйте снова.',
-  'auth/popup-closed-by-user': 'Окно входа закрыто. Попробуйте снова, когда будете готовы.',
-  'auth/cancelled-popup-request': 'Окно входа закрыто. Попробуйте снова, когда будете готовы.',
+  'redirect/cancelled': 'Вход отменён. Попробуйте снова, когда будете готовы.',
   'auth/network-request-failed': 'Нет связи с Google. Проверьте интернет и попробуйте снова.',
   'redirect/stale': 'Вход не завершён. Нажмите «Войти через Google» ещё раз.',
+  offline: 'Нет связи. Проверьте интернет и попробуйте снова.',
   unavailable: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.',
 }
-const explain = (e) => ERRORS[e?.code] ?? `Не получилось включить синхронизацию (${e?.code ?? 'неизвестная ошибка'}).`
+const explain = (e) => ERRORS[e?.code] ?? `Не получилось включить синхронизацию (${e?.code ?? String(e?.message ?? e).slice(0, 120)}).`
 
 /** Привычки + синхронизация. sync.status: 'off' | 'connecting' | 'on' | 'error' */
 export function useHabits(today) {
@@ -115,10 +114,9 @@ export function useHabits(today) {
   }, [connect])
 
   const signIn = useCallback(() => {
-    if (!isInstalled()) return complete((cloud) => cloud.signIn())
     setSync({ status: 'connecting' })
     startRedirect()
-  }, [complete])
+  }, [])
 
   // Возврат со страницы входа Google
   const returned = useRef(signInReturn)

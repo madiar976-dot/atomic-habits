@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, Cloud, LoaderCircle, X } from 'lucide-react'
-import { loadCloud } from '../lib/useHabits.js'
-import { explainLoad, loadPart } from '../lib/update.js'
+import { loadPart } from '../lib/update.js'
 
 const primary =
   'flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 font-semibold text-emerald-950 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60'
@@ -108,18 +107,13 @@ function Reminder({ uid }) {
 
 export default function SyncModal({ sync, onSignIn, onSignOut, onClose }) {
   const dialog = useRef(null)
-  const [ready, setReady] = useState(false)
-  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     if (!dialog.current.open) dialog.current.showModal()
-    // Загружаем вход заранее: иначе Safari посчитает окно Google всплывающей рекламой
-    loadCloud().then(() => setReady(true), (e) => setLoadError(explainLoad(e)))
   }, [])
 
   const connected = Boolean(sync.uid)
   const busy = sync.status === 'connecting'
-  const error = loadError || sync.error
 
   return (
     <dialog
@@ -159,8 +153,8 @@ export default function SyncModal({ sync, onSignIn, onSignOut, onClose }) {
           <p className="mb-5 text-sm text-zinc-300">
             Войдите через Google на телефоне и на компьютере, и привычки станут общими. Текущие отметки сохранятся.
           </p>
-          <button type="button" onClick={onSignIn} disabled={!ready || busy} className={primary}>
-            {busy || (!ready && !loadError) ? (
+          <button type="button" onClick={onSignIn} disabled={busy} className={primary}>
+            {busy ? (
               <LoaderCircle className="size-4 animate-spin" aria-hidden />
             ) : (
               <Cloud className="size-4" aria-hidden />
@@ -171,7 +165,7 @@ export default function SyncModal({ sync, onSignIn, onSignOut, onClose }) {
         </>
       )}
 
-      {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
+      {sync.error && <p role="alert" className="mt-3 text-sm text-amber-300">{sync.error}</p>}
 
       {connected && (
         <>

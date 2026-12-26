@@ -21,7 +21,7 @@ test('чужой, старый или неначатый вход отклоня
   assert.deepEqual(parseReturn(hash({ state: 's1', id_token: token('n1') }), pending, 1e9), stale)
 })
 test('отказ в окне Google', () => {
-  assert.deepEqual(parseReturn(hash({ state: 's1', error: 'access_denied' }), pending, 1001), { error: 'auth/popup-closed-by-user' })
+  assert.deepEqual(parseReturn(hash({ state: 's1', error: 'access_denied' }), pending, 1001), { error: 'redirect/cancelled' })
 })
 test('адрес входа', () => {
   const p = new URL(buildAuthUrl({ redirectUri: 'https://a.b/c/', state: 's', nonce: 'n' })).searchParams

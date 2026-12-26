@@ -1,5 +1,5 @@
-// Вход для приложения с экрана «Домой»: там всплывающее окно Google не может вернуть
-// результат, поэтому уходим на страницу Google и возвращаемся с ответом в адресе.
+// Вход через Google: уходим на его страницу и возвращаемся с ответом в адресе.
+// Всплывающее окно не подходит: iPhone его блокирует или не возвращает результат.
 import { googleClientId } from './firebaseConfig.js'
 
 const PENDING_KEY = 'atomic-habits:sign-in'
@@ -36,7 +36,7 @@ export function parseReturn(hash, pending, now) {
   if (!pending || pending.state !== params.get('state') || now - pending.at > MAX_AGE) return { error: 'redirect/stale' }
   if (params.has('error')) {
     const code = params.get('error')
-    return { error: code === 'access_denied' ? 'auth/popup-closed-by-user' : `redirect/${code}` }
+    return { error: code === 'access_denied' ? 'redirect/cancelled' : `redirect/${code}` }
   }
   const idToken = params.get('id_token')
   return nonceOf(idToken) === pending.nonce ? { idToken } : { error: 'redirect/stale' }

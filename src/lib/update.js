@@ -30,7 +30,3 @@ export async function loadPart(load) {
 export const justUpdated = typeof window !== 'undefined'
   && new URLSearchParams(location.search).has('v')
   && Date.now() - Number(sessionStorage.getItem(REOPEN_KEY)) < 15_000
-
-export const explainLoad = (e) => e?.code === 'offline'
-  ? 'Нет связи. Проверьте интернет и откройте это окно снова.'
-  : `Не удалось загрузить вход (${String(e?.message ?? e).slice(0, 120)}). Закройте приложение полностью и откройте снова.`

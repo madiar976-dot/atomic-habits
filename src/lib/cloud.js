@@ -1,6 +1,6 @@
 // Подгружается отдельно и только тем, кто включил синхронизацию.
 import { initializeApp } from 'firebase/app'
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut } from 'firebase/auth'
+import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithCredential, signOut } from 'firebase/auth'
 import {
   FieldPath, collection, deleteDoc, deleteField, doc, getDocsFromServer, initializeFirestore,
   onSnapshot, persistentLocalCache, persistentMultipleTabManager, setDoc, updateDoc, writeBatch,
@@ -36,11 +36,6 @@ export const currentUser = () => new Promise((resolve) => {
     resolve(user)
   })
 })
-
-export async function signIn() {
-  const { user } = await signInWithPopup(auth, new GoogleAuthProvider())
-  return user
-}
 
 // Завершает вход, начатый в redirect.js
 export async function signInWithToken(idToken) {
