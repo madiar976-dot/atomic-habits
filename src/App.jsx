@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, CalendarCheck, Plus, TriangleAlert } from 'lucide-react'
+import { BarChart3, CalendarCheck, Cloud, CloudAlert, CloudCheck, Plus, TriangleAlert } from 'lucide-react'
 import { toKey } from './lib/dates.js'
-import { loadHabits, newId, saveHabits, subscribeHabits } from './lib/habits.js'
+import { newId } from './lib/habits.js'
+import { useHabits } from './lib/useHabits.js'
 import Today from './components/Today.jsx'
 import Stats from './components/Stats.jsx'
 import HabitModal from './components/HabitModal.jsx'
+import SyncModal from './components/SyncModal.jsx'
 
 // Текущий день; обновляется, если приложение осталось открытым после полуночи
 function useToday() {
@@ -28,40 +30,35 @@ const TABS = [
 
 export default function App() {
   const today = useToday()
-  const [habits, setHabits] = useState(() => loadHabits(today))
+  const { habits, dispatch, saveFailed, sync, signIn, signOut } = useHabits(today)
   const [tab, setTab] = useState('today')
   const [editing, setEditing] = useState(null) // null | 'new' | привычка
-  const [saveFailed, setSaveFailed] = useState(false)
-
-  useEffect(() => setSaveFailed(!saveHabits(habits)), [habits])
-  useEffect(() => subscribeHabits(setHabits), [])
+  const [syncOpen, setSyncOpen] = useState(false)
 
   // type: 'full' | 'mini' | null (снять отметку)
-  const mark = (id, type) =>
-    setHabits((list) =>
-      list.map((h) => {
-        if (h.id !== id) return h
-        const log = { ...h.log }
-        if (type) log[today] = type
-        else delete log[today]
-        return { ...h, log }
-      }),
-    )
+  const mark = (id, type) => dispatch({ type: 'mark', id, day: today, value: type })
 
   const submit = (fields) => {
-    setHabits((list) =>
+    dispatch(
       editing === 'new'
-        ? [...list, { id: newId(), createdAt: today, log: {}, ...fields }]
-        : list.map((h) => (h.id === editing.id ? { ...h, ...fields } : h)),
+        ? { type: 'create', habit: { id: newId(), createdAt: today, log: {}, ...fields } }
+        : { type: 'edit', id: editing.id, fields },
     )
     setEditing(null)
     setTab('today')
   }
 
   const remove = (id) => {
-    setHabits((list) => list.filter((h) => h.id !== id))
+    dispatch({ type: 'remove', id })
     setEditing(null)
   }
+
+  const syncTrouble = sync.status === 'error' || (sync.status === 'off' && sync.error)
+  const [SyncIcon, syncLabel, syncColor] = syncTrouble
+    ? [CloudAlert, 'Синхронизация: нужна проверка', 'text-amber-300']
+    : sync.uid
+      ? [CloudCheck, 'Синхронизация включена', 'text-emerald-400']
+      : [Cloud, 'Синхронизация и напоминания', 'text-zinc-400']
 
   return (
     <div className="mx-auto max-w-3xl px-4 pt-5 pb-28 sm:px-6 sm:pt-8 sm:pb-16">
@@ -87,6 +84,14 @@ export default function App() {
             ))}
           </nav>
           <button
+            onClick={() => setSyncOpen(true)}
+            aria-label={syncLabel}
+            title={syncLabel}
+            className={`grid size-10 place-items-center rounded-xl transition hover:bg-zinc-800 active:scale-95 ${syncColor}`}
+          >
+            <SyncIcon className="size-5" aria-hidden />
+          </button>
+          <button
             onClick={() => setEditing('new')}
             className="flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-400 active:scale-95"
           >
@@ -110,6 +115,8 @@ export default function App() {
           <Stats habits={habits} today={today} />
         )}
       </main>
+
+      {syncOpen && <SyncModal sync={sync} onSignIn={signIn} onSignOut={signOut} onClose={() => setSyncOpen(false)} />}
 
       {editing && (
         <HabitModal

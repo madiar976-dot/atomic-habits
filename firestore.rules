@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Каждый видит и меняет только свои привычки
+    match /users/{uid}/habits/{habitId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validHabit(request.resource.data);
+    }
+
+    // Подписка устройства на напоминания
+    match /users/{uid}/devices/{deviceId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validDevice(request.resource.data);
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function text(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function validDevice(d) {
+      return d.keys().hasOnly(['token', 'time', 'timeZone', 'lastSent'])
+        && text(d.token, 1000)
+        && d.time is string && d.time.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && text(d.timeZone, 60)
+        && text(d.lastSent, 10);
+    }
+
+    function validHabit(d) {
+      return d.keys().hasOnly(['name', 'identity', 'trigger', 'mini', 'createdAt', 'isExample', 'order', 'log'])
+        && d.keys().hasAll(['name', 'identity', 'createdAt', 'log'])
+        && text(d.name, 200) && d.name.size() > 0
+        && text(d.identity, 200)
+        && text(d.get('trigger', ''), 200)
+        && text(d.get('mini', ''), 200)
+        && text(d.createdAt, 10)
+        && d.get('isExample', false) is bool
+        && d.get('order', 0) is number
+        && d.log is map && d.log.size() <= 5000;
+    }
+  }
+}

@@ -1,13 +1,17 @@
 # Атомные привычки
 
-Трекер привычек на React, Tailwind CSS и Lucide. Данные хранятся в localStorage браузера.
+Трекер привычек на React, Tailwind CSS и Lucide. Отметки хранятся в браузере, а после входа через Google
+синхронизируются между устройствами через Firestore.
 
 ```
 npm install
 npm run dev      # http://localhost:5190
-npm run build    # сборка в dist/
+npm test
+npm run deploy   # обновить сайт
 ```
 
-- `src/lib/habits.js`: хранение, примеры, правило «не пропускай дважды», подсчёт голосов
-- `src/lib/dates.js`: работа с датами
-- `src/components/`: экраны и карточки
+- `src/lib/habits.js`: примеры, правило «не пропускай дважды», подсчёт голосов
+- `src/lib/useHabits.js`, `cloud.js`, `merge.js`: синхронизация и слияние устройств
+- `src/lib/push.js`, `public/sw.js`: напоминания на устройстве
+- `reminders/`: рассылка напоминаний (Google Apps Script)
+- `firestore.rules`: каждый видит только свои данные
