@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadHabits, saveHabits, subscribeHabits } from './habits.js'
 import { applyOp } from './ops.js'
+import { loadPart } from './update.js'
 import { isInstalled, signInReturn, startRedirect } from './redirect.js'
 
 // Какой аккаунт подключён на этом устройстве. Нет записи — Firebase вообще не загружается.
@@ -13,7 +14,7 @@ const readUid = () => {
   }
 }
 
-export const loadCloud = () => import('./cloud.js')
+export const loadCloud = () => loadPart(() => import('./cloud.js'))
 
 const ERRORS = {
   'auth/popup-blocked': 'Браузер заблокировал окно входа. Разрешите всплывающие окна и попробуйте снова.',

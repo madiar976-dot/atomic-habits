@@ -4,6 +4,7 @@ import { toKey } from './lib/dates.js'
 import { newId } from './lib/habits.js'
 import { useHabits } from './lib/useHabits.js'
 import { signInReturn } from './lib/redirect.js'
+import { justUpdated } from './lib/update.js'
 import Today from './components/Today.jsx'
 import Stats from './components/Stats.jsx'
 import HabitModal from './components/HabitModal.jsx'
@@ -34,7 +35,7 @@ export default function App() {
   const { habits, dispatch, saveFailed, sync, signIn, signOut } = useHabits(today)
   const [tab, setTab] = useState('today')
   const [editing, setEditing] = useState(null) // null | 'new' | привычка
-  const [syncOpen, setSyncOpen] = useState(Boolean(signInReturn)) // после входа сразу показываем результат
+  const [syncOpen, setSyncOpen] = useState(Boolean(signInReturn) || justUpdated) // после входа или обновления сразу открываем окно
 
   // type: 'full' | 'mini' | null (снять отметку)
   const mark = (id, type) => dispatch({ type: 'mark', id, day: today, value: type })

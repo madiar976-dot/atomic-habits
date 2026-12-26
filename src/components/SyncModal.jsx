@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, Cloud, LoaderCircle, X } from 'lucide-react'
 import { loadCloud } from '../lib/useHabits.js'
+import { explainLoad, loadPart } from '../lib/update.js'
 
 const primary =
   'flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 font-semibold text-emerald-950 transition hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60'
@@ -17,7 +18,7 @@ function Reminder({ uid }) {
 
   useEffect(() => {
     let cancelled = false
-    import('../lib/push.js')
+    loadPart(() => import('../lib/push.js'))
       .then(async (module) => {
         const result = await module.pushSupport()
         const current = result === 'ok' ? await module.getReminder(uid).catch(() => null) : null
@@ -108,17 +109,17 @@ function Reminder({ uid }) {
 export default function SyncModal({ sync, onSignIn, onSignOut, onClose }) {
   const dialog = useRef(null)
   const [ready, setReady] = useState(false)
-  const [loadError, setLoadError] = useState(false)
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     if (!dialog.current.open) dialog.current.showModal()
     // Загружаем вход заранее: иначе Safari посчитает окно Google всплывающей рекламой
-    loadCloud().then(() => setReady(true), () => setLoadError(true))
+    loadCloud().then(() => setReady(true), (e) => setLoadError(explainLoad(e)))
   }, [])
 
   const connected = Boolean(sync.uid)
   const busy = sync.status === 'connecting'
-  const error = loadError ? 'Нет связи. Проверьте интернет и откройте это окно снова.' : sync.error
+  const error = loadError || sync.error
 
   return (
     <dialog
