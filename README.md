@@ -12,6 +12,7 @@ npm run deploy   # обновить сайт
 
 - `src/lib/habits.js`: примеры, правило «не пропускай дважды», подсчёт голосов
 - `src/lib/useHabits.js`, `cloud.js`, `merge.js`: синхронизация и слияние устройств
+- `src/lib/redirect.js`: вход через страницу Google, без всплывающего окна
 - `src/lib/push.js`, `public/sw.js`: напоминания на устройстве
 - `reminders/`: рассылка напоминаний (Google Apps Script)
 - `firestore.rules`: каждый видит только свои данные
