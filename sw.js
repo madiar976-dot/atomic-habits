@@ -9,13 +9,13 @@ self.addEventListener('push', (event) => {
   } catch {
     // без текста покажем общее напоминание
   }
-  const { title, body } = payload.data ?? {}
+  const { title, body, tag } = payload.data ?? {}
   event.waitUntil(
     self.registration.showNotification(title || 'Атомные привычки', {
       body: body || 'Загляните отметить привычки на сегодня.',
       icon: 'icon-192.png',
       badge: 'badge-96.png',
-      tag: 'reminder',
+      tag: tag || 'reminder',
       lang: 'ru',
     }),
   )
