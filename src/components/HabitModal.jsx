@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Trash2, X } from 'lucide-react'
-import { cleanIdentity, cleanTrigger, countVotes } from '../lib/habits.js'
+import { Archive, Trash2, X } from 'lucide-react'
+import { cleanIdentity, cleanTrigger } from '../lib/habits.js'
+import { countVotes } from '../lib/schedule.js'
 import { WEEKDAYS, votesLabel } from '../lib/dates.js'
 
 function Field({ label, prefix, hint, ...input }) {
@@ -22,14 +23,42 @@ function Field({ label, prefix, hint, ...input }) {
 }
 
 const EVERY_DAY = '0123456'
+const KINDS = [['', 'Полезная'], ['quit', 'Хочу бросить']]
+const PARTS = [['morning', 'Утро'], ['day', 'День'], ['evening', 'Вечер'], ['', 'Любое']]
+const PLANS = [[false, 'По дням недели'], [true, 'Несколько раз']]
+const TIMES = [1, 2, 3, 4, 5, 6].map((n) => [n, n])
+
+function Choice({ label, hint, options, value, onChange }) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">{label}</legend>
+      <div className="mt-1.5 flex gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+        {options.map(([id, text]) => (
+          <button
+            key={text}
+            type="button"
+            aria-pressed={value === id}
+            onClick={() => onChange(id)}
+            className={`h-9 flex-1 rounded-lg px-1 text-sm font-medium transition active:scale-95 ${
+              value === id ? 'bg-zinc-700 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      {hint && <p className="mt-1.5 text-xs text-zinc-400">{hint}</p>}
+    </fieldset>
+  )
+}
 
 function DaysField({ value, onChange }) {
   const toggle = (d) =>
     onChange([...EVERY_DAY].filter((x) => (x === d ? !value.includes(x) : value.includes(x))).join(''))
   return (
     <fieldset>
-      <legend className="text-sm font-medium">По каким дням</legend>
-      <div className="mt-1.5 flex gap-1.5">
+      <legend className="sr-only">По каким дням</legend>
+      <div className="flex gap-1.5">
         {WEEKDAYS.map((name, i) => {
           const on = value.includes(i)
           return (
@@ -52,9 +81,14 @@ function DaysField({ value, onChange }) {
 }
 
 /** habit без id — заготовка для новой привычки */
-export default function HabitModal({ habit, onSubmit, onDelete, onClose }) {
+export default function HabitModal({ habit, today, onSubmit, onArchive, onDelete, onClose }) {
   const isNew = !habit?.id
   const [days, setDays] = useState(habit?.days || EVERY_DAY)
+  const [kind, setKind] = useState(habit?.kind ?? '')
+  const [part, setPart] = useState(habit?.part ?? '')
+  const [several, setSeveral] = useState(Boolean(habit?.perWeek))
+  const [perWeek, setPerWeek] = useState(habit?.perWeek || 3)
+  const quit = kind === 'quit'
   const [remindAt, setRemindAt] = useState(habit?.remindAt ?? '')
   const dialog = useRef(null)
   const [error, setError] = useState('')
@@ -77,16 +111,23 @@ export default function HabitModal({ habit, onSubmit, onDelete, onClose }) {
     const fields = {
       name: data.get('name').trim(),
       identity: cleanIdentity(data.get('identity')),
-      trigger: cleanTrigger(data.get('trigger')),
+      trigger: quit ? data.get('trigger').trim() : cleanTrigger(data.get('trigger')),
       mini: data.get('mini').trim(),
-      days: days === EVERY_DAY ? '' : days,
+      days: quit || several || days === EVERY_DAY ? '' : days,
+      perWeek: !quit && several ? perWeek : 0,
+      part: quit ? '' : part,
+      kind,
       remindAt,
+    }
+    if (quit) {
+      const since = data.get('since')
+      fields.createdAt = since && since <= today ? since : today
     }
     if (!fields.name || !fields.identity) {
       setError('Заполните название и идентичность.')
       return
     }
-    if (!days) {
+    if (!quit && !several && !days) {
       setError('Выберите хотя бы один день недели.')
       return
     }
@@ -118,33 +159,71 @@ export default function HabitModal({ habit, onSubmit, onDelete, onClose }) {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label="Название привычки" name="name" required defaultValue={habit?.name} placeholder="Медитация 10 минут" />
+        {isNew && (
+          <Choice
+            label="Какая привычка"
+            options={KINDS}
+            value={kind}
+            onChange={setKind}
+            hint={quit ? 'Чистые дни считаются сами. Отмечать нужно только срыв.' : ''}
+          />
+        )}
+        <Field label="Название привычки" name="name" required defaultValue={habit?.name} placeholder={quit ? 'Не курить' : 'Медитация 10 минут'} />
         <Field
           label="Идентичность"
           prefix="Я — человек, который"
           name="identity"
           required
           defaultValue={habit?.identity}
-          placeholder="сохраняет спокойствие"
-          hint="Каждое выполнение — голос за то, кем вы становитесь."
+          placeholder={quit ? 'заботится о своём здоровье' : 'сохраняет спокойствие'}
+          hint={quit ? 'Каждый день без срыва — голос за то, кем вы становитесь.' : 'Каждое выполнение — голос за то, кем вы становитесь.'}
         />
         <Field
-          label="Триггер"
-          prefix="После того как я"
+          label={quit ? 'Что подталкивает' : 'Триггер'}
+          prefix={quit ? undefined : 'После того как я'}
           name="trigger"
           defaultValue={habit?.trigger}
-          placeholder="почищу зубы утром"
-          hint="Привяжите привычку к тому, что уже делаете каждый день."
+          placeholder={quit ? 'Перерыв с коллегами' : 'почищу зубы утром'}
+          hint={quit ? 'Когда знаешь причину, проще убрать её с глаз.' : 'Привяжите привычку к тому, что уже делаете каждый день.'}
         />
         <Field
-          label="Правило 2 минут"
+          label={quit ? 'Что сделать вместо' : 'Правило 2 минут'}
           name="mini"
           defaultValue={habit?.mini}
-          placeholder="Сделать три глубоких вдоха"
-          hint="Упрощённая версия на случай усталости. Тоже засчитывает день."
+          placeholder={quit ? 'Выпить стакан воды' : 'Сделать три глубоких вдоха'}
+          hint={quit ? undefined : 'Упрощённая версия на случай усталости. Тоже засчитывает день.'}
         />
 
-        <DaysField value={days} onChange={setDays} />
+        {quit ? (
+          <label className="block">
+            <span className="text-sm font-medium">Без срывов с</span>
+            <input
+              name="since"
+              type="date"
+              max={today}
+              defaultValue={habit?.createdAt ?? today}
+              className="mt-1.5 block h-11 w-full min-w-0 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 text-left text-base"
+            />
+          </label>
+        ) : (
+          <>
+            <div className="space-y-2">
+              <Choice label="Как часто" options={PLANS} value={several} onChange={setSeveral} />
+              {several ? (
+                <Choice
+                  label={<span className="sr-only">Сколько раз в неделю</span>}
+                  options={TIMES}
+                  value={perWeek}
+                  onChange={setPerWeek}
+                  hint="Столько раз в неделю, в любые дни."
+                />
+              ) : (
+                <DaysField value={days} onChange={setDays} />
+              )}
+            </div>
+            <Choice label="Время дня" options={PARTS} value={part} onChange={setPart} />
+          </>
+        )}
 
         <div>
           <label htmlFor="remind-at" className="text-sm font-medium">Напомнить в</label>
@@ -185,7 +264,7 @@ export default function HabitModal({ habit, onSubmit, onDelete, onClose }) {
         (confirming ? (
           <div role="alert" className="mt-4 rounded-xl bg-amber-400/10 p-4 text-sm">
             <p className="text-amber-200">
-              Удалить привычку и её историю ({votesLabel(countVotes(habit))})? Вернуть их не получится.
+              Удалить привычку и её историю ({votesLabel(countVotes(habit, today))})? Вернуть их не получится.
             </p>
             <div className="mt-3 flex gap-2">
               <button
@@ -205,14 +284,25 @@ export default function HabitModal({ habit, onSubmit, onDelete, onClose }) {
             </div>
           </div>
         ) : (
+          <div className="mt-3 border-t border-zinc-800 pt-3">
+          <button
+            type="button"
+            onClick={() => onArchive(habit)}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl text-sm text-zinc-300 transition hover:text-zinc-50"
+          >
+            <Archive className="size-4" aria-hidden />
+            Убрать в архив
+          </button>
+          <p className="text-center text-xs text-zinc-400">Голоса и история сохранятся в «Статистике».</p>
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-sm text-zinc-400 transition hover:text-amber-300"
+            className="mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-sm text-zinc-400 transition hover:text-amber-300"
           >
             <Trash2 className="size-4" aria-hidden />
             Удалить привычку
           </button>
+          </div>
         ))}
     </dialog>
   )

@@ -3,9 +3,11 @@ import { addDays } from './dates.js'
 const STORAGE_KEY = 'atomic-habits:v1'
 
 /**
- * Привычка: { id, name, identity, trigger, mini, createdAt, log, days, remindAt }
- * days: '024' — дни недели (0 — понедельник), пусто — каждый день; remindAt: 'ЧЧ:ММ' или пусто
+ * Привычка: { id, name, identity, trigger, mini, createdAt, log, days, perWeek, remindAt, kind, part, off }
+ * days: '024' — дни недели (0 — понедельник), пусто — каждый день; perWeek: 1–6 — вместо days, в любые дни
+ * remindAt: 'ЧЧ:ММ' или пусто; part: 'morning' | 'day' | 'evening' или пусто; off: дни в архиве (schedule.js)
  * log: { 'ГГГГ-ММ-ДД': 'full' | 'mini' } — каждая запись это один голос за идентичность.
+ * kind: 'quit' — вредная привычка: в log только срывы ('slip'), голосом считается день без срыва.
  */
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
@@ -85,23 +87,9 @@ export function subscribeHabits(onChange) {
   return () => window.removeEventListener('storage', handler)
 }
 
-export const countVotes = (habit) => Object.keys(habit.log).length
-
 // «Я — человек, который читает.» → «читает»
 export const cleanIdentity = (text) =>
   text.trim().replace(/^я\s*[—–-]\s*человек,?\s*(который|которая)\s+/i, '').replace(/[.\s]+$/, '')
 
 export const cleanTrigger = (text) =>
   text.trim().replace(/^после того,?\s+как\s+(я\s+)?/i, '').replace(/[.,\s]+$/, '')
-
-export function votesByIdentity(habits) {
-  const groups = new Map()
-  for (const habit of habits) {
-    const key = habit.identity.toLowerCase()
-    const group = groups.get(key) ?? { identity: habit.identity, votes: 0, habits: [] }
-    group.votes += countVotes(habit)
-    group.habits.push(habit.name)
-    groups.set(key, group)
-  }
-  return [...groups.values()].sort((a, b) => b.votes - a.votes)
-}

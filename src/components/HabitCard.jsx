@@ -1,32 +1,34 @@
-import { Bell, Check, Flame, Link2, Pencil, Timer, TriangleAlert } from 'lucide-react'
-import { countVotes } from '../lib/habits.js'
-import { addDays, votesLabel } from '../lib/dates.js'
-import { isPlanned, streaks } from '../lib/schedule.js'
+import { Bell, Check, Flame, Link2, Timer } from 'lucide-react'
+import { addDays, plural, votesLabel } from '../lib/dates.js'
+import { countVotes, isAtRisk, isPlanned, milestone, streaks, weekProgress } from '../lib/schedule.js'
+import { CardTitle, Details, EditButton, MilestoneBadge, RiskBadge } from './CardParts.jsx'
 import WeekTracker from './WeekTracker.jsx'
 
-export default function HabitCard({ habit, today, atRisk, onMark, onEdit }) {
+export default function HabitCard({ habit, today, onMark, onEdit }) {
   const status = habit.log[today] // undefined | 'full' | 'mini'
   const toggle = (type) => onMark(status === type ? null : type)
   const { current, best } = streaks(habit, today)
+  const inRow = (n) => (habit.perWeek ? `${n} ${plural(n, 'неделя', 'недели', 'недель')} подряд` : `${n} подряд`)
+  const week = habit.perWeek ? weekProgress(habit, today) : null
   const yesterday = addDays(today, -1)
-  const forgot = habit.createdAt <= yesterday && isPlanned(habit, yesterday) && !habit.log[yesterday]
+  const forgot = isPlanned(habit, yesterday) && !habit.log[yesterday]
+  const reached = milestone(habit, today)
+  const risk = isAtRisk(habit, today)
+    ? 'Не прерывай цепочку сегодня'
+    : week && !status && isPlanned(habit, today) && 'Сделайте сегодня, чтобы успеть за неделю'
 
   return (
     <li
       className={`rounded-2xl border p-4 transition-colors duration-300 sm:p-5 ${
         status
           ? 'border-emerald-500/30 bg-emerald-500/5'
-          : atRisk
+          : risk
             ? 'border-amber-400/30 bg-amber-400/5'
             : 'border-zinc-800 bg-zinc-900'
       }`}
     >
-      {atRisk && (
-        <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-medium text-amber-300">
-          <TriangleAlert className="size-3.5" aria-hidden />
-          Не прерывай цепочку сегодня
-        </p>
-      )}
+      {risk && <RiskBadge>{risk}</RiskBadge>}
+      {reached && <MilestoneBadge days={reached} identity={habit.identity} />}
 
       <div className="flex items-start gap-3">
         <button
@@ -43,63 +45,36 @@ export default function HabitCard({ habit, today, atRisk, onMark, onEdit }) {
           {status && <Check className="size-4 animate-pop" strokeWidth={3.5} aria-hidden />}
         </button>
 
-        <div className="min-w-0 flex-1">
-          <h3 className="font-semibold break-words">
-            {habit.name}
-            {habit.isExample && (
-              <span className="ml-2 rounded-md bg-zinc-800 px-1.5 py-0.5 align-middle text-xs font-normal text-zinc-400">
-                пример
-              </span>
-            )}
-          </h3>
-          <p className="mt-0.5 text-sm break-words text-zinc-400">Я — человек, который {habit.identity}</p>
-        </div>
-
-        <button
-          onClick={onEdit}
-          aria-label={`Изменить «${habit.name}»`}
-          title="Изменить"
-          className="-mt-1 -mr-1 grid size-10 shrink-0 place-items-center rounded-lg text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
-        >
-          <Pencil className="size-4" aria-hidden />
-        </button>
+        <CardTitle habit={habit} />
+        <EditButton habit={habit} onEdit={onEdit} />
       </div>
 
-      {(habit.trigger || habit.mini || habit.remindAt) && (
-        <ul className="mt-3 space-y-1.5 text-sm text-zinc-300 sm:pl-10">
-          {habit.trigger && (
-            <li className="flex gap-2">
-              <Link2 className="mt-0.5 size-4 shrink-0 text-zinc-500" aria-hidden />
-              <span className="min-w-0 break-words">После того как я {habit.trigger}</span>
-            </li>
-          )}
-          {habit.mini && (
-            <li className="flex gap-2">
-              <Timer className="mt-0.5 size-4 shrink-0 text-zinc-500" aria-hidden />
-              <span className="min-w-0 break-words">Если нет сил: {habit.mini}</span>
-            </li>
-          )}
-          {habit.remindAt && (
-            <li className="flex gap-2">
-              <Bell className="mt-0.5 size-4 shrink-0 text-zinc-500" aria-hidden />
-              <span>Напомнить в {habit.remindAt}</span>
-            </li>
-          )}
-        </ul>
-      )}
+      <Details
+        className="sm:pl-10"
+        rows={[
+          [Link2, habit.trigger && `После того как я ${habit.trigger}`],
+          [Timer, habit.mini && `Если нет сил: ${habit.mini}`],
+          [Bell, habit.remindAt && `Напомнить в ${habit.remindAt}`],
+        ]}
+      />
 
       <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:pl-10">
         <div>
           <WeekTracker habit={habit} today={today} onMark={onMark} />
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+            {week && (
+              <span className={week.done >= week.goal ? 'font-medium text-emerald-300' : 'text-zinc-200'}>
+                {week.done} из {week.goal} на этой неделе
+              </span>
+            )}
             {current > 1 && (
               <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
                 <Flame className="size-3.5" aria-hidden />
-                {current} подряд
+                {inRow(current)}
               </span>
             )}
-            {best > 1 && best > current && <span>Рекорд: {best} подряд</span>}
-            <span>Отдано {votesLabel(countVotes(habit))}</span>
+            {best > 1 && best > current && <span>Рекорд: {inRow(best)}</span>}
+            <span>Отдано {votesLabel(countVotes(habit, today))}</span>
           </p>
           {forgot && <p className="mt-1 text-xs text-zinc-400">Забыли отметить вчера? Нажмите на день.</p>}
         </div>

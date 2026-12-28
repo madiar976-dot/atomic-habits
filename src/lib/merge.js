@@ -1,6 +1,6 @@
 import { addDays } from './dates.js'
 
-const sameKey = (h) => `${h.name}|${h.identity}`.trim().toLowerCase()
+const sameKey = (h) => `${h.kind ?? ''}|${h.name}|${h.identity}`.trim().toLowerCase()
 
 // У примеров первые шесть дней истории придуманы, настоящие отметки начинаются с дня установки
 export function ownLog(habit) {

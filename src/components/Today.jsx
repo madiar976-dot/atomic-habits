@@ -1,34 +1,47 @@
 import { Plus } from 'lucide-react'
 import { addDays, formatFullDay, plural, weekdayIndex } from '../lib/dates.js'
-import { countVotes } from '../lib/habits.js'
-import { dayStats, isAtRisk, isPlanned } from '../lib/schedule.js'
+import { countVotes, dayStats, isArchived, isOpen, isQuit, monthOf, prevMonth } from '../lib/schedule.js'
 import HabitCard from './HabitCard.jsx'
+import MonthSummary from './MonthSummary.jsx'
+import QuitCard from './QuitCard.jsx'
 import WeekSummary from './WeekSummary.jsx'
 
+const PARTS = [['morning', 'Утро'], ['day', 'День'], ['evening', 'Вечер'], ['', 'В любое время']]
+// Внутри части дня — по времени напоминания, без времени в конце
+const byTime = (a, b) => (a.remindAt || '99').localeCompare(b.remindAt || '99')
+
 export default function Today({ habits, today, onMark, onEdit, onAdd }) {
-  const { done, total } = dayStats(habits, today)
-  const votes = habits.reduce((sum, h) => sum + countVotes(h), 0)
+  const { done, total } = dayStats(habits, today, today)
+  const votes = habits.reduce((sum, h) => sum + countVotes(h, today), 0)
   const allDone = total > 0 && done === total
   const date = formatFullDay(today)
-  const planned = habits.filter((h) => h.log[today] || isPlanned(h, today))
-  const free = habits.filter((h) => !planned.includes(h))
+  const active = habits.filter((h) => !isArchived(h))
+  const quits = active.filter(isQuit)
+  const planned = active.filter((h) => !isQuit(h) && (h.log[today] || isOpen(h, today)))
+  const free = active.filter((h) => !isQuit(h) && !planned.includes(h))
+  const hasParts = planned.some((h) => h.part)
   // Итог показываем в воскресенье и ещё раз в понедельник, если воскресенье пропустили
   const weekday = weekdayIndex(today)
   const summaryDay = weekday === 6 ? today : weekday === 0 ? addDays(today, -1) : null
-  const showSummary = summaryDay && habits.some((h) => h.createdAt < summaryDay)
+  // Итог прошлого месяца — первые три дня нового; повтор недели в понедельник тогда не нужен
+  const lastMonth = prevMonth(monthOf(today))
+  const showMonth = today.slice(8) <= '03' && habits.some((h) => monthOf(h.createdAt) <= lastMonth)
+  const showSummary = summaryDay && !(showMonth && weekday === 0) && habits.some((h) => h.createdAt < summaryDay)
 
   const cards = (list) => (
     <ul className="space-y-4">
-      {list.map((habit) => (
-        <HabitCard
-          key={habit.id}
-          habit={habit}
-          today={today}
-          atRisk={isAtRisk(habit, today)}
-          onMark={(type, day) => onMark(habit.id, type, day)}
-          onEdit={() => onEdit(habit)}
-        />
-      ))}
+      {list.map((habit) => {
+        const Card = isQuit(habit) ? QuitCard : HabitCard
+        return (
+          <Card
+            key={habit.id}
+            habit={habit}
+            today={today}
+            onMark={(type, day) => onMark(habit.id, type, day)}
+            onEdit={() => onEdit(habit)}
+          />
+        )
+      })}
     </ul>
   )
 
@@ -72,9 +85,10 @@ export default function Today({ habits, today, onMark, onEdit, onAdd }) {
         )}
       </section>
 
+      {showMonth && <MonthSummary habits={habits} month={lastMonth} today={today} title="Итог месяца" />}
       {showSummary && <WeekSummary habits={habits} title="Итог недели" day={summaryDay} today={today} />}
 
-      {habits.length === 0 ? (
+      {active.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-700 px-6 py-14 text-center">
           <p className="font-medium">Пока нет привычек</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-400">
@@ -90,9 +104,31 @@ export default function Today({ habits, today, onMark, onEdit, onAdd }) {
         </div>
       ) : (
         <>
-          {cards(planned)}
-          {free.length > 0 && (
+          {hasParts ? (
+            <div className="space-y-8">
+              {PARTS.map(([id, label]) => {
+                const list = planned.filter((h) => (h.part || '') === id).sort(byTime)
+                return (
+                  list.length > 0 && (
+                    <section key={label}>
+                      <h3 className="mb-3 font-semibold">{label}</h3>
+                      {cards(list)}
+                    </section>
+                  )
+                )
+              })}
+            </div>
+          ) : (
+            cards(planned)
+          )}
+          {quits.length > 0 && (
             <section className={planned.length ? 'mt-8' : ''}>
+              <h3 className="mb-3 font-semibold">Бросаю</h3>
+              {cards(quits)}
+            </section>
+          )}
+          {free.length > 0 && (
+            <section className={planned.length || quits.length ? 'mt-8' : ''}>
               <h3 className="font-semibold">Сегодня не по плану</h3>
               <p className="mt-1 mb-4 text-sm text-zinc-400">Можно отдохнуть. Если сделаете, голос всё равно засчитается.</p>
               {cards(free)}

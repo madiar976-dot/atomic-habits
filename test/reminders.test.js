@@ -42,15 +42,34 @@ test('время привычки: окно, повтор, день не по п
   assert.equal(ctx.buildMessage([{ ...habit, days: '0' }], T), null)
 })
 
-test('правило цепочки совпадает с приложением', async () => {
+test('правила дней совпадают с приложением', async () => {
   const app = await import('../src/lib/schedule.js')
-  for (let n = 0; n < 400; n++) {
+  for (let n = 0; n < 1200; n++) {
     const log = {}
     for (let d = 14; d <= 28; d++) if ((n * 7919 + d * 104729) % 5 < 2) log['2026-12-' + d] = 'full'
-    const habit = h('А', log, '2026-12-' + (14 + (n % 13)), { days: ['', '024', '56', '3', '0135'][n % 5] })
+    const habit = h('А', log, '2026-12-' + (14 + (n % 13)), { days: ['', '024', '56', '3', '0135'][n % 5], perWeek: n % 3 === 1 ? 1 + (n % 6) : 0, kind: n % 3 === 2 ? 'quit' : '', off: ['', '2026-12-18:2026-12-22', '2026-12-25:'][n % 7 % 3] })
+    if (habit.kind) for (const d in log) log[d] = 'slip'
     const day = '2026-12-' + (20 + (n % 9))
-    assert.equal(ctx.isAtRisk(habit, day), app.isAtRisk(habit, day), JSON.stringify([habit, day]))
+    for (const rule of ['isAtRisk', 'isPlanned', 'isOpen']) {
+      assert.equal(ctx[rule](habit, day), app[rule](habit, day), rule + JSON.stringify([habit, day]))
+    }
+    assert.equal(ctx.isDone(habit, day, '2026-12-27'), app.isDone(habit, day, '2026-12-27'))
   }
+})
+
+test('вредная привычка, цель на неделю и архив в напоминаниях', () => {
+  const quit = h('Не курить', {}, undefined, { kind: 'quit', mini: 'Стакан воды' })
+  assert.equal(ctx.habitMessage(quit, T).body, 'Сегодня держимся. Вместо этого: Стакан воды.')
+  assert.match(ctx.habitMessage({ ...quit, log: { [Y]: 'slip' } }, T).body, /^Вчера был срыв/)
+  assert.equal(ctx.habitMessage({ ...quit, log: { [T]: 'slip' } }, T), null)
+  assert.equal(ctx.buildMessage([quit], T), null)
+  const sport = h('Спорт', { '2026-12-21': 'full' }, undefined, { perWeek: 2 })
+  assert.equal(ctx.habitMessage(sport, '2026-12-23').title, 'Спорт')
+  assert.equal(ctx.buildMessage([sport], '2026-12-23'), null) // вечером не торопим, время ещё есть
+  assert.equal(ctx.buildMessage([sport], '2026-12-27').body.startsWith('Спорт'), true)
+  assert.equal(ctx.habitMessage({ ...sport, perWeek: 1 }, '2026-12-23'), null)
+  assert.equal(ctx.habitMessage({ ...sport, off: '2026-12-22:' }, '2026-12-23'), null)
+  assert.equal(ctx.readHabit({ name: 'x/1', fields: { perWeek: { integerValue: '3' }, log: { mapValue: { fields: { [T]: { stringValue: 'slip' } } } } } }).log[T], 'slip')
 })
 
 test('итог недели приходит только в воскресенье', () => {

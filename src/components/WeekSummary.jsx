@@ -34,7 +34,8 @@ export default function WeekSummary({ habits, title, day, today }) {
       )}
       {weakest && (
         <p className="mt-3 text-sm text-zinc-400">
-          Больше всего внимания просит «{weakest.name}». Попробуйте версию на 2 минуты.
+          Больше всего внимания просит «{weakest.name}».{' '}
+          {weakest.quit ? 'Подумайте, что подталкивает к срыву, и уберите это с глаз.' : 'Попробуйте версию на 2 минуты.'}
         </p>
       )}
     </section>

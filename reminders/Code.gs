@@ -140,13 +140,19 @@ function idOf(doc) {
 function readHabit(doc) {
   var f = doc.fields
   var text = function (key) { return (f[key] && f[key].stringValue) || '' }
+  var marks = (f.log && f.log.mapValue && f.log.mapValue.fields) || {}
+  var log = {}
+  Object.keys(marks).forEach(function (day) { log[day] = marks[day].stringValue })
   return {
     name: text('name'),
     trigger: text('trigger'),
     mini: text('mini'),
     days: text('days'),
     createdAt: text('createdAt'),
-    log: (f.log && f.log.mapValue && f.log.mapValue.fields) || {},
+    kind: text('kind'),
+    off: text('off'),
+    perWeek: Number((f.perWeek && f.perWeek.integerValue) || 0),
+    log: log,
   }
 }
 
@@ -159,12 +165,50 @@ function weekday(day) {
   return (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7
 }
 
-function isPlanned(h, day) {
-  return !h.days || h.days.indexOf(String(weekday(day))) >= 0
+// Правила ниже те же, что в src/lib/schedule.js
+
+function isActive(h, day) {
+  if (day < h.createdAt) return false
+  return !(h.off || '').split(',').some(function (range) {
+    var ends = range.split(':')
+    return ends[0] && ends[0] <= day && (!ends[1] || day < ends[1])
+  })
 }
 
-// То же правило, что в src/lib/schedule.js
+function weekOf(day) {
+  var monday = addDays(day, -weekday(day))
+  return [0, 1, 2, 3, 4, 5, 6].map(function (i) { return addDays(monday, i) })
+}
+
+function weekProgress(h, day) {
+  var days = weekOf(day)
+  var available = days.filter(function (d) { return h.log[d] || isActive(h, d) }).length
+  return { done: days.filter(function (d) { return h.log[d] }).length, goal: Math.min(h.perWeek, available) }
+}
+
+function isPlanned(h, day) {
+  if (!isActive(h, day)) return false
+  if (!h.perWeek) return !h.days || h.days.indexOf(String(weekday(day))) >= 0
+  var days = weekOf(day)
+  var before = days.filter(function (d) { return d < day && h.log[d] }).length
+  var left = days.filter(function (d) { return d >= day && isActive(h, d) }).length
+  var need = weekProgress(h, day).goal - before
+  return need > 0 && need >= left
+}
+
+function isDone(h, day, today) {
+  return h.kind === 'quit' ? day < today && isActive(h, day) && h.log[day] !== 'slip' : Boolean(h.log[day])
+}
+
+function isOpen(h, today) {
+  if (h.kind === 'quit' || h.log[today]) return false
+  if (!h.perWeek) return isPlanned(h, today)
+  var week = weekProgress(h, today)
+  return isActive(h, today) && week.done < week.goal
+}
+
 function isAtRisk(h, today) {
+  if (h.kind === 'quit') return isActive(h, today) && !h.log[today] && h.log[addDays(today, -1)] === 'slip'
   if (h.log[today] || !isPlanned(h, today)) return false
   for (var ago = 1; ago <= 7; ago++) {
     var day = addDays(today, -ago)
@@ -175,7 +219,7 @@ function isAtRisk(h, today) {
 }
 
 function leftToday(habits, today) {
-  return habits.filter(function (h) { return !h.log[today] && isPlanned(h, today) })
+  return habits.filter(function (h) { return h.kind !== 'quit' && !h.log[today] && isPlanned(h, today) })
 }
 
 function namesOf(list) {
@@ -185,9 +229,18 @@ function namesOf(list) {
 
 // null, если напоминать не о чем
 function habitMessage(h, today) {
-  if (h.log[today] || !isPlanned(h, today)) return null
+  var tag = 'habit-' + h.name
+  if (h.kind === 'quit') {
+    if (h.log[today] || !isActive(h, today)) return null
+    return {
+      title: h.name,
+      body: (isAtRisk(h, today) ? 'Вчера был срыв. Сегодня не повторяем. ' : 'Сегодня держимся. ') + (h.mini ? 'Вместо этого: ' + h.mini + '.' : ''),
+      tag: tag,
+    }
+  }
+  if (!isOpen(h, today)) return null
   var mini = h.mini ? 'Нет сил? ' + h.mini + '.' : 'Нет сил? Хватит и двух минут.'
-  return { title: h.name, body: (isAtRisk(h, today) ? 'Не прерывай цепочку сегодня. ' : '') + mini, tag: 'habit-' + h.name }
+  return { title: h.name, body: (isAtRisk(h, today) ? 'Не прерывай цепочку сегодня. ' : '') + mini, tag: tag }
 }
 
 function buildMessage(habits, today) {
@@ -206,7 +259,7 @@ function weekMessage(habits, today) {
   var votes = 0
   for (var ago = 0; ago < 7; ago++) {
     var day = addDays(today, -ago)
-    votes += habits.filter(function (h) { return h.log[day] }).length
+    votes += habits.filter(function (h) { return isDone(h, day, today) }).length
   }
   if (!votes) return null
   var left = leftToday(habits, today)

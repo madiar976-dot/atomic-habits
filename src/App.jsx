@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BarChart3, CalendarCheck, Cloud, CloudAlert, CloudCheck, Plus, TriangleAlert } from 'lucide-react'
 import { toKey } from './lib/dates.js'
 import { newId, seedHabits } from './lib/habits.js'
+import { offArchived, offRestored } from './lib/schedule.js'
 import { useHabits } from './lib/useHabits.js'
 import { signInReturn } from './lib/redirect.js'
 import { justUpdated } from './lib/update.js'
@@ -79,6 +80,11 @@ export default function App() {
     setEditing(null)
   }
 
+  const setOff = (habit, off) => {
+    dispatch({ type: 'edit', id: habit.id, fields: { off } })
+    setEditing(null)
+  }
+
   const syncTrouble = sync.status === 'error' || (sync.status === 'off' && sync.error)
   const [SyncIcon, syncLabel, syncColor] = syncTrouble
     ? [CloudAlert, 'Синхронизация: нужна проверка', 'text-amber-300']
@@ -89,7 +95,7 @@ export default function App() {
   const modals = (
     <>
       {syncOpen && <SyncModal sync={sync} onSignIn={signIn} onSignOut={signOut} onErase={() => erase(sync.uid)} hasData={habits.length > 0} onClose={() => setSyncOpen(false)} />}
-      {editing && <HabitModal habit={editing} onSubmit={submit} onDelete={remove} onClose={() => setEditing(null)} />}
+      {editing && <HabitModal habit={editing} today={today} onSubmit={submit} onArchive={(h) => setOff(h, offArchived(h, today))} onDelete={remove} onClose={() => setEditing(null)} />}
     </>
   )
 
@@ -158,7 +164,7 @@ export default function App() {
         {tab === 'today' ? (
           <Today habits={habits} today={today} onMark={mark} onEdit={setEditing} onAdd={() => setEditing({})} />
         ) : (
-          <Stats habits={habits} today={today} />
+          <Stats habits={habits} today={today} onRestore={(h) => setOff(h, offRestored(h, today))} />
         )}
       </main>
 

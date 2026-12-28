@@ -17,7 +17,7 @@ export default function Heatmap({ habits, today }) {
     return Array.from({ length: WEEKS }, (_, w) =>
       Array.from({ length: 7 }, (_, d) => {
         const day = addDays(start, w * 7 + d)
-        return { day, future: day > today, ...dayStats(habits, day) }
+        return { day, future: day > today, ...dayStats(habits, day, today) }
       }),
     )
   }, [habits, today])
@@ -82,7 +82,7 @@ export default function Heatmap({ habits, today }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-zinc-400">
         <p>
           <span className="text-zinc-200">{current.day === today ? 'Сегодня' : formatDay(current.day)}</span>
-          {current.total ? `: выполнено ${current.done} из ${current.total}` : ': привычек не было'}
+          {current.total ? `: выполнено ${current.done} из ${current.total}` : ': ничего не запланировано'}
         </p>
         <p className="flex items-center gap-1" aria-hidden>
           <span className="mr-1">Меньше</span>

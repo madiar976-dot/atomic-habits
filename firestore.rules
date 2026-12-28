@@ -31,7 +31,7 @@ service cloud.firestore {
     }
 
     function validHabit(d) {
-      return d.keys().hasOnly(['name', 'identity', 'trigger', 'mini', 'createdAt', 'isExample', 'order', 'log', 'days', 'remindAt'])
+      return d.keys().hasOnly(['name', 'identity', 'trigger', 'mini', 'createdAt', 'isExample', 'order', 'log', 'days', 'remindAt', 'perWeek', 'kind', 'part', 'off'])
         && d.keys().hasAll(['name', 'identity', 'createdAt', 'log'])
         && text(d.name, 200) && d.name.size() > 0
         && text(d.identity, 200)
@@ -40,6 +40,10 @@ service cloud.firestore {
         && text(d.createdAt, 10)
         && d.get('days', '') is string && d.get('days', '').matches('^[0-6]{0,7}$')
         && d.get('remindAt', '') is string && d.get('remindAt', '').matches('^([0-2][0-9]:[0-5][0-9])?$')
+        && d.get('perWeek', 0) is int && d.get('perWeek', 0) >= 0 && d.get('perWeek', 0) <= 6
+        && d.get('kind', '') in ['', 'quit']
+        && d.get('part', '') in ['', 'morning', 'day', 'evening']
+        && text(d.get('off', ''), 2000) && d.get('off', '').matches('^[0-9:,-]*$')
         && d.get('isExample', false) is bool
         && d.get('order', 0) is number
         && d.log is map && d.log.size() <= 5000;
