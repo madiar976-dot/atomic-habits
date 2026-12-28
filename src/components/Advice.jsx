@@ -5,7 +5,7 @@ import { loadPart } from '../lib/update.js'
 const AGREED_KEY = 'atomic-habits:advice-agreed'
 const ERRORS = {
   limit: 'На сегодня подсказки закончились. Завтра будут новые.',
-  busy: 'Бесплатный лимит Google на сейчас исчерпан. Попробуйте позже.',
+  busy: 'Бесплатный Gemini сейчас занят. Попробуйте через несколько минут.',
 }
 
 /** Подсказка ИИ к одной привычке. state: null | 'ask' | 'loading' | { text } | { error } */

@@ -5,8 +5,8 @@ import { GoogleAIBackend, ThinkingLevel, getAI, getGenerativeModel } from 'fireb
 import { recaptchaKey } from './firebaseConfig.js'
 import { RULES, describeHabit } from './advicePrompt.js'
 
-// Вторая модель — если у первой закончился бесплатный лимит
-const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite']
+// Вторая модель — если первая перегружена. Быстрая идёт первой: старшая в бесплатной версии часто не отвечает
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
 const DAILY_LIMIT = 10
 const LIMIT_KEY = 'atomic-habits:advice'
 
@@ -21,7 +21,7 @@ function connect() {
   return (ai = getAI(getApp(), { backend: new GoogleAIBackend() }))
 }
 
-const isBusy = (e) => /\b(429|503)\b|quota|overloaded/i.test(String(e?.message))
+const isBusy = (e) => e?.name === 'AbortError' || /\b(429|503)\b|quota|overloaded/i.test(String(e?.message))
 
 export async function getAdvice(habit, today) {
   const [day, count] = (localStorage.getItem(LIMIT_KEY) ?? '').split('|')
@@ -37,7 +37,7 @@ export async function getAdvice(habit, today) {
           systemInstruction: RULES,
           generationConfig: { maxOutputTokens: 2000, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
         },
-        { timeout: 30_000 },
+        { timeout: 20_000 },
       )
       const { response } = await model.generateContent(describeHabit(habit, today))
       const text = response.text().trim()
