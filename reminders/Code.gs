@@ -41,7 +41,14 @@ function sendReminders() {
     try {
       var tz = device.fields.timeZone.stringValue
       // Привычки со своим временем ищем одним запросом на часовой пояс
-      if (!dueByZone[tz]) dueByZone[tz] = dueHabits(Utilities.formatDate(now, tz, 'HH:mm'))
+      if (!dueByZone[tz]) {
+        dueByZone[tz] = [] // сбой этого поиска не должен отменять вечернее напоминание
+        try {
+          dueByZone[tz] = dueHabits(Utilities.formatDate(now, tz, 'HH:mm'))
+        } catch (e) {
+          console.error(e)
+        }
+      }
       remind(device, now, dueByZone[tz])
     } catch (e) {
       // Ошибка одного устройства не должна мешать остальным
