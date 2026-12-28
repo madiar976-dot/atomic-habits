@@ -1,11 +1,12 @@
 import { Bell, RotateCcw, Shuffle, Zap } from 'lucide-react'
 import { plural } from '../lib/dates.js'
 import { isAtRisk, milestone, streaks } from '../lib/schedule.js'
+import Advice from './Advice.jsx'
 import { CardTitle, Details, EditButton, MilestoneBadge, RiskBadge } from './CardParts.jsx'
 import WeekTracker from './WeekTracker.jsx'
 
 /** Вредная привычка: чистые дни считаются сами, отмечается только срыв */
-export default function QuitCard({ habit, today, onMark, onEdit }) {
+export default function QuitCard({ habit, today, onMark, onEdit, canAdvise }) {
   const slipped = habit.log[today] === 'slip'
   const atRisk = isAtRisk(habit, today)
   const reached = milestone(habit, today)
@@ -65,6 +66,7 @@ export default function QuitCard({ habit, today, onMark, onEdit }) {
           {slipped ? 'Отменить срыв' : 'Был срыв'}
         </button>
       </div>
+      {canAdvise && <Advice habit={habit} today={today} />}
     </li>
   )
 }

@@ -1,10 +1,11 @@
 import { Bell, Check, Flame, Link2, Timer } from 'lucide-react'
 import { addDays, plural, votesLabel } from '../lib/dates.js'
 import { countVotes, isAtRisk, isPlanned, milestone, streaks, weekProgress } from '../lib/schedule.js'
+import Advice from './Advice.jsx'
 import { CardTitle, Details, EditButton, MilestoneBadge, RiskBadge } from './CardParts.jsx'
 import WeekTracker from './WeekTracker.jsx'
 
-export default function HabitCard({ habit, today, onMark, onEdit }) {
+export default function HabitCard({ habit, today, onMark, onEdit, canAdvise }) {
   const status = habit.log[today] // undefined | 'full' | 'mini'
   const toggle = (type) => onMark(status === type ? null : type)
   const { current, best } = streaks(habit, today)
@@ -107,6 +108,7 @@ export default function HabitCard({ habit, today, onMark, onEdit }) {
           </button>
         </div>
       </div>
+      {canAdvise && <Advice habit={habit} today={today} />}
     </li>
   )
 }

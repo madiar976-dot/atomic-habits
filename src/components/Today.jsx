@@ -10,7 +10,7 @@ const PARTS = [['morning', 'Утро'], ['day', 'День'], ['evening', 'Веч
 // Внутри части дня — по времени напоминания, без времени в конце
 const byTime = (a, b) => (a.remindAt || '99').localeCompare(b.remindAt || '99')
 
-export default function Today({ habits, today, onMark, onEdit, onAdd }) {
+export default function Today({ habits, today, onMark, onEdit, onAdd, canAdvise }) {
   const { done, total } = dayStats(habits, today, today)
   const votes = habits.reduce((sum, h) => sum + countVotes(h, today), 0)
   const allDone = total > 0 && done === total
@@ -39,6 +39,7 @@ export default function Today({ habits, today, onMark, onEdit, onAdd }) {
             today={today}
             onMark={(type, day) => onMark(habit.id, type, day)}
             onEdit={() => onEdit(habit)}
+            canAdvise={canAdvise}
           />
         )
       })}

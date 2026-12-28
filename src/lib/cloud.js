@@ -2,7 +2,7 @@
 import { initializeApp } from 'firebase/app'
 import { GoogleAuthProvider, deleteUser, getAuth, onAuthStateChanged, signInWithCredential, signOut } from 'firebase/auth'
 import {
-  FieldPath, clearIndexedDbPersistence, collection, deleteDoc, deleteField, doc, getDocsFromServer,
+  FieldPath, clearIndexedDbPersistence, collection, deleteDoc, deleteField, doc, getDoc, getDocsFromServer,
   initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager, setDoc, terminate,
   updateDoc, writeBatch,
 } from 'firebase/firestore'
@@ -49,6 +49,9 @@ export async function signInWithToken(idToken) {
   const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken))
   return user
 }
+
+// Подсказки ИИ открыты только тем, кого владелец добавил в testers
+export const canAdvise = (uid) => getDoc(doc(db, 'testers', uid)).then((d) => d.exists(), () => false)
 
 export const leave = () => signOut(auth)
 

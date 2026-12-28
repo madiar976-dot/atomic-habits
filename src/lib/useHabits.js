@@ -52,6 +52,7 @@ export function useHabits() {
     c.queue?.forEach((op) => cloud.write(user.uid, op).catch(fail))
     c.queue = null
     setSync({ status: 'on', email: user.email, uid: user.uid })
+    cloud.canAdvise(user.uid).then((canAdvise) => setSync((s) => (s.uid === user.uid ? { ...s, canAdvise } : s)))
     c.stop = cloud.watch(
       user.uid,
       (next, meta) => {

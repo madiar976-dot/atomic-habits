@@ -162,7 +162,7 @@ export default function App() {
 
       <main key={tab} className="animate-rise">
         {tab === 'today' ? (
-          <Today habits={habits} today={today} onMark={mark} onEdit={setEditing} onAdd={() => setEditing({})} />
+          <Today habits={habits} today={today} onMark={mark} onEdit={setEditing} onAdd={() => setEditing({})} canAdvise={sync.canAdvise} />
         ) : (
           <Stats habits={habits} today={today} onRestore={(h) => setOff(h, offRestored(h, today))} />
         )}

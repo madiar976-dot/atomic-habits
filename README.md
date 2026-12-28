@@ -11,6 +11,7 @@ npm run deploy   # обновить сайт
 ```
 
 - `src/lib/habits.js`: привычки, примеры, подсчёт голосов
+- `src/lib/advice.js`, `advicePrompt.js`: подсказки ИИ (Gemini через Firebase AI Logic, только для аккаунтов из `testers`)
 - `src/lib/schedule.js`: расписание, цель на неделю, вредные привычки, архив, серии, вехи, итоги
   (правило цепочки повторено в `reminders/Code.gs`, совпадение проверяют тесты)
 - `src/lib/useHabits.js`, `cloud.js`, `merge.js`: синхронизация и слияние устройств

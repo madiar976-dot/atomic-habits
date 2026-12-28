@@ -13,6 +13,11 @@ service cloud.firestore {
       allow create, update: if isOwner(uid) && validDevice(request.resource.data);
     }
 
+    // Кому открыты подсказки ИИ; список ведёт владелец в консоли
+    match /testers/{uid} {
+      allow get: if isOwner(uid);
+    }
+
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
