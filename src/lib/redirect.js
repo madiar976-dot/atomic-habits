@@ -28,7 +28,7 @@ const nonceOf = (token) => {
   }
 }
 
-/** null — это не возврат от Google; иначе { idToken } или { error } */
+/** null — это не возврат от Google; иначе { idToken } (и deleteUid, если вход был ради удаления) или { error } */
 export function parseReturn(hash, pending, now) {
   const params = new URLSearchParams(hash.replace(/^#/, ''))
   if (!params.has('state') || !(params.has('id_token') || params.has('error'))) return null
@@ -39,11 +39,13 @@ export function parseReturn(hash, pending, now) {
     return { error: code === 'access_denied' ? 'redirect/cancelled' : `redirect/${code}` }
   }
   const idToken = params.get('id_token')
-  return nonceOf(idToken) === pending.nonce ? { idToken } : { error: 'redirect/stale' }
+  if (nonceOf(idToken) !== pending.nonce) return { error: 'redirect/stale' }
+  return pending.deleteUid ? { idToken, deleteUid: pending.deleteUid } : { idToken }
 }
 
-export function startRedirect() {
-  const pending = { state: crypto.randomUUID(), nonce: crypto.randomUUID(), at: Date.now() }
+/** deleteUid — подтверждаем личность перед удалением этого аккаунта */
+export function startRedirect(deleteUid) {
+  const pending = { deleteUid, state: crypto.randomUUID(), nonce: crypto.randomUUID(), at: Date.now() }
   localStorage.setItem(PENDING_KEY, JSON.stringify(pending))
   location.assign(buildAuthUrl({ redirectUri: new URL('./', location.href).href.split(/[?#]/)[0], ...pending }))
 }

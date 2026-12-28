@@ -28,14 +28,21 @@ function must(res) {
   return res.data
 }
 
+function query(structuredQuery) {
+  return must(call(FIRESTORE + ROOT + ':runQuery', 'post', { structuredQuery: structuredQuery }))
+    .filter(function (row) { return row.document })
+    .map(function (row) { return row.document })
+}
+
 function sendReminders() {
-  var rows = must(call(FIRESTORE + ROOT + ':runQuery', 'post', {
-    structuredQuery: { from: [{ collectionId: 'devices', allDescendants: true }] },
-  }))
-  rows.forEach(function (row) {
-    if (!row.document) return
+  var now = new Date()
+  var dueByZone = {}
+  query({ from: [{ collectionId: 'devices', allDescendants: true }] }).forEach(function (device) {
     try {
-      remind(row.document, new Date())
+      var tz = device.fields.timeZone.stringValue
+      // Привычки со своим временем ищем одним запросом на часовой пояс
+      if (!dueByZone[tz]) dueByZone[tz] = dueHabits(Utilities.formatDate(now, tz, 'HH:mm'))
+      remind(device, now, dueByZone[tz])
     } catch (e) {
       // Ошибка одного устройства не должна мешать остальным
       console.error(e)
@@ -43,56 +50,167 @@ function sendReminders() {
   })
 }
 
-function remind(device, now) {
+// Документы привычек, время которых наступило за последние WINDOW минут
+function dueHabits(clock) {
+  var field = { fieldPath: 'remindAt' }
+  return query({
+    from: [{ collectionId: 'habits', allDescendants: true }],
+    where: { compositeFilter: { op: 'AND', filters: [
+      { fieldFilter: { field: field, op: 'GREATER_THAN_OR_EQUAL', value: { stringValue: windowStart(clock) } } },
+      { fieldFilter: { field: field, op: 'LESS_THAN_OR_EQUAL', value: { stringValue: clock } } },
+    ] } },
+  })
+}
+
+function remind(device, now, due) {
   var f = device.fields
   var tz = f.timeZone.stringValue
   var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd')
-  if (!isDue(f.time.stringValue, f.lastSent.stringValue, today, Utilities.formatDate(now, tz, 'HH:mm'))) return
-
   var user = device.name.split('/devices/')[0]
-  var habits = (must(call(FIRESTORE + user + '/habits?pageSize=300', 'get')).documents || []).map(readHabit)
-  var yesterday = Utilities.formatDate(new Date(now.getTime() - 24 * 3600 * 1000), tz, 'yyyy-MM-dd')
-  var message = buildMessage(habits, today, yesterday)
 
-  if (message) {
-    var res = call('https://fcm.googleapis.com/v1/projects/' + PROJECT + '/messages:send', 'post', {
-      message: { token: f.token.stringValue, data: message, webpush: { headers: { Urgency: 'high', TTL: '14400' } } },
-    })
-    if (res.code === 404) {
-      // Приложение удалено или уведомления отозваны
-      must(call(FIRESTORE + device.name, 'delete'))
-      return
-    }
-    must(res)
+  // 1. Привычки со своим временем
+  var sent = sentToday(f.sent && f.sent.stringValue, today)
+  var fresh = due.filter(function (doc) {
+    return doc.name.indexOf(user + '/habits/') === 0 && sent.indexOf(idOf(doc)) < 0
+  })
+  for (var i = 0; i < fresh.length; i++) {
+    var message = habitMessage(readHabit(fresh[i]), today)
+    if (message && !push(device, message)) return
+    sent.push(idOf(fresh[i]))
   }
-  must(call(FIRESTORE + device.name + '?updateMask.fieldPaths=lastSent&currentDocument.exists=true', 'patch', {
-    fields: { lastSent: { stringValue: today } },
-  }))
+  if (fresh.length) save(device, 'sent', today + '|' + sent.join(','))
+
+  // 2. Общее вечернее напоминание, в воскресенье — итог недели
+  if (!isDue(f.time.stringValue, f.lastSent.stringValue, today, Utilities.formatDate(now, tz, 'HH:mm'))) return
+  var habits = (must(call(FIRESTORE + user + '/habits?pageSize=300', 'get')).documents || []).map(readHabit)
+  var evening = weekMessage(habits, today) || buildMessage(habits, today)
+  if (evening && !push(device, evening)) return
+  save(device, 'lastSent', today)
+}
+
+// false — подписка больше не действует, устройство удалено из рассылки
+function push(device, message) {
+  var res = call('https://fcm.googleapis.com/v1/projects/' + PROJECT + '/messages:send', 'post', {
+    message: { token: device.fields.token.stringValue, data: message, webpush: { headers: { Urgency: 'high', TTL: '14400' } } },
+  })
+  if (res.code === 404) {
+    must(call(FIRESTORE + device.name, 'delete'))
+    return false
+  }
+  must(res)
+  return true
+}
+
+function save(device, field, value) {
+  var fields = {}
+  fields[field] = { stringValue: value }
+  must(call(FIRESTORE + device.name + '?updateMask.fieldPaths=' + field + '&currentDocument.exists=true', 'patch', { fields: fields }))
+}
+
+// ---- Дальше только расчёты, их проверяет test/reminders.test.js
+
+var WINDOW = 20
+
+function windowStart(clock) {
+  var minutes = Math.max(0, Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3)) - WINDOW)
+  return ('0' + Math.floor(minutes / 60)).slice(-2) + ':' + ('0' + (minutes % 60)).slice(-2)
 }
 
 function isDue(time, lastSent, today, clock) {
   return lastSent !== today && clock >= time
 }
 
+// 'ГГГГ-ММ-ДД|id,id' → какие привычки сегодня уже напомнили
+function sentToday(value, today) {
+  var parts = (value || '').split('|')
+  return parts[0] === today && parts[1] ? parts[1].split(',') : []
+}
+
+function idOf(doc) {
+  return doc.name.split('/').pop()
+}
+
 function readHabit(doc) {
   var f = doc.fields
+  var text = function (key) { return (f[key] && f[key].stringValue) || '' }
   return {
-    name: f.name.stringValue,
-    createdAt: f.createdAt.stringValue,
+    name: text('name'),
+    trigger: text('trigger'),
+    mini: text('mini'),
+    days: text('days'),
+    createdAt: text('createdAt'),
     log: (f.log && f.log.mapValue && f.log.mapValue.fields) || {},
   }
 }
 
-// null, если напоминать не о чем
-function buildMessage(habits, today, yesterday) {
-  var left = habits.filter(function (h) { return !h.log[today] })
-  if (!left.length) return null
-  var risk = left.filter(function (h) { return h.createdAt <= yesterday && !h.log[yesterday] })
-  var list = risk.length ? risk : left
+function addDays(day, n) {
+  return new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10)
+}
+
+// 0 — понедельник
+function weekday(day) {
+  return (new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7
+}
+
+function isPlanned(h, day) {
+  return !h.days || h.days.indexOf(String(weekday(day))) >= 0
+}
+
+// То же правило, что в src/lib/schedule.js
+function isAtRisk(h, today) {
+  if (h.log[today] || !isPlanned(h, today)) return false
+  for (var ago = 1; ago <= 7; ago++) {
+    var day = addDays(today, -ago)
+    if (day < h.createdAt || h.log[day]) return false
+    if (isPlanned(h, day)) return true
+  }
+  return false
+}
+
+function leftToday(habits, today) {
+  return habits.filter(function (h) { return !h.log[today] && isPlanned(h, today) })
+}
+
+function namesOf(list) {
   var names = list.slice(0, 3).map(function (h) { return h.name }).join(', ')
-  if (list.length > 3) names += ' и ещё ' + (list.length - 3)
+  return list.length > 3 ? names + ' и ещё ' + (list.length - 3) : names
+}
+
+// null, если напоминать не о чем
+function habitMessage(h, today) {
+  if (h.log[today] || !isPlanned(h, today)) return null
+  var mini = h.mini ? 'Нет сил? ' + h.mini + '.' : 'Нет сил? Хватит и двух минут.'
+  return { title: h.name, body: (isAtRisk(h, today) ? 'Не прерывай цепочку сегодня. ' : '') + mini, tag: 'habit-' + h.name }
+}
+
+function buildMessage(habits, today) {
+  var left = leftToday(habits, today)
+  if (!left.length) return null
+  var risk = left.filter(function (h) { return isAtRisk(h, today) })
   return {
     title: risk.length ? 'Не прерывай цепочку сегодня' : 'Остались привычки на сегодня',
-    body: names + '. Нет сил? Хватит и двух минут.',
+    body: namesOf(risk.length ? risk : left) + '. Нет сил? Хватит и двух минут.',
   }
+}
+
+// Только в воскресенье и только если на неделе были отметки
+function weekMessage(habits, today) {
+  if (weekday(today) !== 6) return null
+  var votes = 0
+  for (var ago = 0; ago < 7; ago++) {
+    var day = addDays(today, -ago)
+    votes += habits.filter(function (h) { return h.log[day] }).length
+  }
+  if (!votes) return null
+  var left = leftToday(habits, today)
+  return {
+    title: 'Итог недели: ' + votes + ' ' + plural(votes, 'голос', 'голоса', 'голосов'),
+    body: left.length ? 'На сегодня ещё осталось: ' + namesOf(left) + '.' : 'На сегодня всё выполнено. Посмотрите, как прошла неделя.',
+  }
+}
+
+function plural(n, one, few, many) {
+  if (n % 10 === 1 && n % 100 !== 11) return one
+  if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return few
+  return many
 }

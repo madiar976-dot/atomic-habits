@@ -3,12 +3,13 @@ import { addDays } from './dates.js'
 const STORAGE_KEY = 'atomic-habits:v1'
 
 /**
- * Привычка: { id, name, identity, trigger, mini, createdAt, log }
+ * Привычка: { id, name, identity, trigger, mini, createdAt, log, days, remindAt }
+ * days: '024' — дни недели (0 — понедельник), пусто — каждый день; remindAt: 'ЧЧ:ММ' или пусто
  * log: { 'ГГГГ-ММ-ДД': 'full' | 'mini' } — каждая запись это один голос за идентичность.
  */
 export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
-function seedHabits(today) {
+export function seedHabits(today) {
   const log = (entries) =>
     Object.fromEntries(entries.map(([ago, type]) => [addDays(today, -ago), type]))
   return [
@@ -49,7 +50,7 @@ export function parseHabits(raw) {
   }
 }
 
-export function loadHabits(today) {
+export function loadHabits() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw !== null) {
@@ -61,7 +62,7 @@ export function loadHabits(today) {
   } catch {
     // localStorage недоступен — работаем в памяти
   }
-  return seedHabits(today)
+  return []
 }
 
 export function saveHabits(habits) {
@@ -86,12 +87,6 @@ export function subscribeHabits(onChange) {
 
 export const countVotes = (habit) => Object.keys(habit.log).length
 
-// Вчера пропуск, а сегодня ещё не отмечено
-export function isAtRisk(habit, today) {
-  const yesterday = addDays(today, -1)
-  return habit.createdAt <= yesterday && !habit.log[yesterday] && !habit.log[today]
-}
-
 // «Я — человек, который читает.» → «читает»
 export const cleanIdentity = (text) =>
   text.trim().replace(/^я\s*[—–-]\s*человек,?\s*(который|которая)\s+/i, '').replace(/[.\s]+$/, '')
@@ -109,10 +104,4 @@ export function votesByIdentity(habits) {
     groups.set(key, group)
   }
   return [...groups.values()].sort((a, b) => b.votes - a.votes)
-}
-
-export function dayStats(habits, day) {
-  const done = habits.filter((h) => h.log[day]).length
-  const total = habits.filter((h) => h.createdAt <= day || h.log[day]).length
-  return { done, total }
 }

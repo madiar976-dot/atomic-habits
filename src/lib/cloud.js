@@ -1,9 +1,10 @@
 // Подгружается отдельно и только тем, кто включил синхронизацию.
 import { initializeApp } from 'firebase/app'
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithCredential, signOut } from 'firebase/auth'
+import { GoogleAuthProvider, deleteUser, getAuth, onAuthStateChanged, signInWithCredential, signOut } from 'firebase/auth'
 import {
-  FieldPath, collection, deleteDoc, deleteField, doc, getDocsFromServer, initializeFirestore,
-  onSnapshot, persistentLocalCache, persistentMultipleTabManager, setDoc, updateDoc, writeBatch,
+  FieldPath, clearIndexedDbPersistence, collection, deleteDoc, deleteField, doc, getDocsFromServer,
+  initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager, setDoc, terminate,
+  updateDoc, writeBatch,
 } from 'firebase/firestore'
 import { firebaseConfig } from './firebaseConfig.js'
 import { planFirstSync } from './merge.js'
@@ -23,6 +24,8 @@ const toDoc = (h, order) => ({
   identity: h.identity,
   trigger: h.trigger ?? '',
   mini: h.mini ?? '',
+  days: h.days ?? '',
+  remindAt: h.remindAt ?? '',
   createdAt: h.createdAt,
   isExample: Boolean(h.isExample),
   order,
@@ -44,6 +47,25 @@ export async function signInWithToken(idToken) {
 }
 
 export const leave = () => signOut(auth)
+
+// Google разрешает удалить аккаунт только вскоре после входа
+export const isFreshSignIn = () => Date.now() - Date.parse(auth.currentUser?.metadata.lastSignInTime) < 4 * 60_000
+
+/** Удаляет из облака привычки, подписки на напоминания и сам аккаунт приложения */
+export async function deleteEverything(uid) {
+  if (auth.currentUser?.uid !== uid) throw Object.assign(new Error('other account'), { code: 'delete/other-account' })
+  for (const name of ['devices', 'habits']) {
+    const { docs } = await getDocsFromServer(collection(db, 'users', uid, name))
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = writeBatch(db)
+      docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref))
+      await batch.commit()
+    }
+  }
+  await deleteUser(auth.currentUser)
+  // Копия на этом устройстве; если открыта вторая вкладка, браузер не даст её стереть
+  await terminate(db).then(() => clearIndexedDbPersistence(db)).catch(() => {})
+}
 
 // Объединяет привычки устройства с облаком. Нужна сеть.
 export async function firstSync(uid, local) {

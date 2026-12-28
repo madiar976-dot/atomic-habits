@@ -1,14 +1,36 @@
 import { Plus } from 'lucide-react'
-import { formatFullDay, plural } from '../lib/dates.js'
-import { countVotes, dayStats, isAtRisk } from '../lib/habits.js'
+import { addDays, formatFullDay, plural, weekdayIndex } from '../lib/dates.js'
+import { countVotes } from '../lib/habits.js'
+import { dayStats, isAtRisk, isPlanned } from '../lib/schedule.js'
 import HabitCard from './HabitCard.jsx'
+import WeekSummary from './WeekSummary.jsx'
 
 export default function Today({ habits, today, onMark, onEdit, onAdd }) {
-  const { done } = dayStats(habits, today)
-  const total = habits.length
+  const { done, total } = dayStats(habits, today)
   const votes = habits.reduce((sum, h) => sum + countVotes(h), 0)
   const allDone = total > 0 && done === total
   const date = formatFullDay(today)
+  const planned = habits.filter((h) => h.log[today] || isPlanned(h, today))
+  const free = habits.filter((h) => !planned.includes(h))
+  // Итог показываем в воскресенье и ещё раз в понедельник, если воскресенье пропустили
+  const weekday = weekdayIndex(today)
+  const summaryDay = weekday === 6 ? today : weekday === 0 ? addDays(today, -1) : null
+  const showSummary = summaryDay && habits.some((h) => h.createdAt < summaryDay)
+
+  const cards = (list) => (
+    <ul className="space-y-4">
+      {list.map((habit) => (
+        <HabitCard
+          key={habit.id}
+          habit={habit}
+          today={today}
+          atRisk={isAtRisk(habit, today)}
+          onMark={(type, day) => onMark(habit.id, type, day)}
+          onEdit={() => onEdit(habit)}
+        />
+      ))}
+    </ul>
+  )
 
   return (
     <>
@@ -50,7 +72,9 @@ export default function Today({ habits, today, onMark, onEdit, onAdd }) {
         )}
       </section>
 
-      {total === 0 ? (
+      {showSummary && <WeekSummary habits={habits} title="Итог недели" day={summaryDay} today={today} />}
+
+      {habits.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-700 px-6 py-14 text-center">
           <p className="font-medium">Пока нет привычек</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-400">
@@ -65,18 +89,16 @@ export default function Today({ habits, today, onMark, onEdit, onAdd }) {
           </button>
         </div>
       ) : (
-        <ul className="space-y-4">
-          {habits.map((habit) => (
-            <HabitCard
-              key={habit.id}
-              habit={habit}
-              today={today}
-              atRisk={isAtRisk(habit, today)}
-              onMark={(type) => onMark(habit.id, type)}
-              onEdit={() => onEdit(habit)}
-            />
-          ))}
-        </ul>
+        <>
+          {cards(planned)}
+          {free.length > 0 && (
+            <section className={planned.length ? 'mt-8' : ''}>
+              <h3 className="font-semibold">Сегодня не по плану</h3>
+              <p className="mt-1 mb-4 text-sm text-zinc-400">Можно отдохнуть. Если сделаете, голос всё равно засчитается.</p>
+              {cards(free)}
+            </section>
+          )}
+        </>
       )}
     </>
   )

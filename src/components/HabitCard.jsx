@@ -1,11 +1,15 @@
-import { Check, Link2, Pencil, Timer, TriangleAlert } from 'lucide-react'
+import { Bell, Check, Flame, Link2, Pencil, Timer, TriangleAlert } from 'lucide-react'
 import { countVotes } from '../lib/habits.js'
-import { votesLabel } from '../lib/dates.js'
+import { addDays, votesLabel } from '../lib/dates.js'
+import { isPlanned, streaks } from '../lib/schedule.js'
 import WeekTracker from './WeekTracker.jsx'
 
 export default function HabitCard({ habit, today, atRisk, onMark, onEdit }) {
   const status = habit.log[today] // undefined | 'full' | 'mini'
   const toggle = (type) => onMark(status === type ? null : type)
+  const { current, best } = streaks(habit, today)
+  const yesterday = addDays(today, -1)
+  const forgot = habit.createdAt <= yesterday && isPlanned(habit, yesterday) && !habit.log[yesterday]
 
   return (
     <li
@@ -61,7 +65,7 @@ export default function HabitCard({ habit, today, atRisk, onMark, onEdit }) {
         </button>
       </div>
 
-      {(habit.trigger || habit.mini) && (
+      {(habit.trigger || habit.mini || habit.remindAt) && (
         <ul className="mt-3 space-y-1.5 text-sm text-zinc-300 sm:pl-10">
           {habit.trigger && (
             <li className="flex gap-2">
@@ -75,13 +79,29 @@ export default function HabitCard({ habit, today, atRisk, onMark, onEdit }) {
               <span className="min-w-0 break-words">Если нет сил: {habit.mini}</span>
             </li>
           )}
+          {habit.remindAt && (
+            <li className="flex gap-2">
+              <Bell className="mt-0.5 size-4 shrink-0 text-zinc-500" aria-hidden />
+              <span>Напомнить в {habit.remindAt}</span>
+            </li>
+          )}
         </ul>
       )}
 
       <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:pl-10">
         <div>
-          <WeekTracker habit={habit} today={today} />
-          <p className="mt-2 text-xs text-zinc-400">Отдано {votesLabel(countVotes(habit))}</p>
+          <WeekTracker habit={habit} today={today} onMark={onMark} />
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+            {current > 1 && (
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
+                <Flame className="size-3.5" aria-hidden />
+                {current} подряд
+              </span>
+            )}
+            {best > 1 && best > current && <span>Рекорд: {best} подряд</span>}
+            <span>Отдано {votesLabel(countVotes(habit))}</span>
+          </p>
+          {forgot && <p className="mt-1 text-xs text-zinc-400">Забыли отметить вчера? Нажмите на день.</p>}
         </div>
 
         <div className="flex gap-2">

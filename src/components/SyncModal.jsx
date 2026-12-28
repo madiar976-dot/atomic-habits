@@ -72,7 +72,7 @@ function Reminder({ uid }) {
           <p className="mt-1 text-sm text-zinc-400">
             {saved
               ? `Включено на ${saved}. Придёт, только если остались неотмеченные привычки.`
-              : 'Придёт раз в день, если остались неотмеченные привычки.'}
+              : 'Придёт раз в день, если остались неотмеченные привычки, а в воскресенье подведёт итог недели.'}
           </p>
           <div className="mt-3 flex gap-2">
             <input
@@ -98,6 +98,9 @@ function Reminder({ uid }) {
               </button>
             )}
           </div>
+          <p className="mt-2 text-xs text-zinc-400">
+            Своё время для привычки задаётся в её настройках. Чтобы оно работало, включите напоминания здесь.
+          </p>
           {error && <p role="alert" className="mt-2 text-sm text-amber-300">{error}</p>}
         </>
       )}
@@ -105,7 +108,40 @@ function Reminder({ uid }) {
   )
 }
 
-export default function SyncModal({ sync, onSignIn, onSignOut, onClose }) {
+function Erase({ sync, onErase }) {
+  const [confirming, setConfirming] = useState(false)
+  if (!confirming) {
+    return (
+      <button type="button" onClick={() => setConfirming(true)} className="h-10 text-sm text-zinc-400 transition hover:text-amber-300">
+        Удалить мои данные
+      </button>
+    )
+  }
+  return (
+    <div role="alert" className="mt-2 rounded-xl bg-amber-400/10 p-4 text-sm">
+      <p className="text-amber-200">
+        {sync.uid
+          ? 'Удалить все привычки, историю и напоминания из облака и с этого устройства? Вернуть их не получится. Google может попросить войти ещё раз.'
+          : 'Удалить все привычки и историю с этого устройства? Вернуть их не получится.'}
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          disabled={sync.erasing}
+          onClick={onErase}
+          className="h-10 rounded-lg bg-amber-400 px-4 font-semibold text-amber-950 transition hover:bg-amber-300 active:scale-95 disabled:opacity-60"
+        >
+          {sync.erasing ? 'Удаляем…' : 'Удалить всё'}
+        </button>
+        <button type="button" disabled={sync.erasing} onClick={() => setConfirming(false)} className="h-10 rounded-lg bg-zinc-800 px-4 font-medium transition hover:bg-zinc-700 active:scale-95">
+          Оставить
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default function SyncModal({ sync, hasData, onSignIn, onSignOut, onErase, onClose }) {
   const dialog = useRef(null)
 
   useEffect(() => {
@@ -175,6 +211,13 @@ export default function SyncModal({ sync, onSignIn, onSignOut, onClose }) {
           </button>
         </>
       )}
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 border-t border-zinc-800 pt-3">
+        <a href="./privacy.html" className="flex h-10 items-center text-sm text-zinc-400 transition hover:text-zinc-100">
+          Конфиденциальность
+        </a>
+        {(connected || hasData) && <Erase sync={sync} onErase={onErase} />}
+      </div>
     </dialog>
   )
 }

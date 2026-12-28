@@ -1,6 +1,7 @@
 import { countVotes, votesByIdentity } from '../lib/habits.js'
 import { votesLabel } from '../lib/dates.js'
 import Heatmap from './Heatmap.jsx'
+import WeekSummary from './WeekSummary.jsx'
 
 export default function Stats({ habits, today }) {
   const identities = votesByIdentity(habits)
@@ -11,6 +12,8 @@ export default function Stats({ habits, today }) {
     <>
       <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Статистика</h2>
       <p className="mt-1 mb-8 text-sm text-zinc-400">Всего {votesLabel(total)} за того, кем вы становитесь</p>
+
+      {habits.length > 0 && <WeekSummary habits={habits} title="Эта неделя" day={today} today={today} />}
 
       <section className="mb-5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
         <h3 className="font-semibold">Голоса по идентичностям</h3>

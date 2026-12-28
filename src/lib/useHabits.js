@@ -19,6 +19,7 @@ export const loadCloud = () => loadPart(() => import('./cloud.js'))
 const ERRORS = {
   'redirect/cancelled': 'Вход отменён. Попробуйте снова, когда будете готовы.',
   'auth/network-request-failed': 'Нет связи с Google. Проверьте интернет и попробуйте снова.',
+  'delete/other-account': 'Вы вошли в другой аккаунт, поэтому ничего не удалено. Войдите в нужный и попробуйте снова.',
   'redirect/stale': 'Вход не завершён. Нажмите «Войти через Google» ещё раз.',
   offline: 'Нет связи. Проверьте интернет и попробуйте снова.',
   unavailable: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.',
@@ -26,8 +27,8 @@ const ERRORS = {
 const explain = (e) => ERRORS[e?.code] ?? `Не получилось включить синхронизацию (${e?.code ?? String(e?.message ?? e).slice(0, 120)}).`
 
 /** Привычки + синхронизация. sync.status: 'off' | 'connecting' | 'on' | 'error' */
-export function useHabits(today) {
-  const [habits, setHabits] = useState(() => loadHabits(today))
+export function useHabits() {
+  const [habits, setHabits] = useState(loadHabits)
   const [saveFailed, setSaveFailed] = useState(false)
   const [sync, setSync] = useState(() => ({ status: readUid() ? 'connecting' : 'off' }))
   const conn = useRef({ uid: null, queue: readUid() ? [] : null, cloud: null, stop: null })
@@ -118,18 +119,39 @@ export function useHabits(today) {
     startRedirect()
   }, [])
 
+  // Удаляет всё и открывает приложение с чистого листа
+  const erase = useCallback(async (uid, idToken) => {
+    setSync((s) => ({ ...s, erasing: true, error: undefined }))
+    try {
+      if (uid) {
+        const cloud = await loadCloud()
+        if (idToken) await cloud.signInWithToken(idToken)
+        else if (!(await cloud.currentUser()) || !cloud.isFreshSignIn()) return startRedirect(uid)
+        conn.current.stop?.()
+        await cloud.deleteEverything(uid)
+      }
+      Object.keys(localStorage).filter((k) => k.startsWith('atomic-habits:')).forEach((k) => localStorage.removeItem(k))
+      location.replace('./')
+    } catch (e) {
+      console.error(e)
+      const code = e?.code ?? String(e?.message ?? e).slice(0, 120)
+      setSync((s) => ({ ...s, erasing: false, error: ERRORS[code] ?? `Удалить не получилось (${code}). Попробуйте ещё раз.` }))
+    }
+  }, [])
+
   // Возврат со страницы входа Google
   const returned = useRef(signInReturn)
   useEffect(() => {
     const result = returned.current
     returned.current = null
-    if (result?.idToken) complete((cloud) => cloud.signInWithToken(result.idToken))
+    if (result?.deleteUid) erase(result.deleteUid, result.idToken)
+    else if (result?.idToken) complete((cloud) => cloud.signInWithToken(result.idToken))
     else if (result) setSync({ status: 'off', error: explain({ code: result.error }) })
     // Вернулись кнопкой «Назад», не войдя
     const onShow = (e) => e.persisted && !conn.current.uid && location.reload()
     window.addEventListener('pageshow', onShow)
     return () => window.removeEventListener('pageshow', onShow)
-  }, [complete])
+  }, [complete, erase])
 
   const signOut = useCallback(async () => {
     const c = conn.current
@@ -141,5 +163,5 @@ export function useHabits(today) {
     await cloud?.leave().catch(() => {})
   }, [])
 
-  return { habits, dispatch, saveFailed, sync, signIn, signOut }
+  return { habits, dispatch, saveFailed, sync, signIn, signOut, erase }
 }

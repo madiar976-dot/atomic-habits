@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MONTHS, WEEKDAYS, addDays, formatDay, fromKey, weekdayIndex } from '../lib/dates.js'
-import { dayStats } from '../lib/habits.js'
+import { dayStats } from '../lib/schedule.js'
 
 const WEEKS = 26
 // Один тон: чем ярче, тем больше привычек выполнено
@@ -82,7 +82,7 @@ export default function Heatmap({ habits, today }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-zinc-400">
         <p>
           <span className="text-zinc-200">{current.day === today ? 'Сегодня' : formatDay(current.day)}</span>
-          {current.total ? `: выполнено ${current.done} из ${current.total}` : ': привычек ещё не было'}
+          {current.total ? `: выполнено ${current.done} из ${current.total}` : ': привычек не было'}
         </p>
         <p className="flex items-center gap-1" aria-hidden>
           <span className="mr-1">Меньше</span>
