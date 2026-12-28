@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeHabit } from '../src/lib/advicePrompt.js'
+import { describeDraft, describeHabit, parseDraft } from '../src/lib/advicePrompt.js'
 
 const base = { id: 'a', name: 'Чтение', identity: 'читает', createdAt: '2026-12-20', log: {}, syncedBy: 'uid-1', order: 1 }
 const T = '2026-12-28'
@@ -18,4 +18,15 @@ test('пропуски, свободные дни и срывы', () => {
   assert.equal(plain['расписание'], 'Пт, Вс')
   const quit = JSON.parse(describeHabit({ ...base, kind: 'quit', createdAt: '2026-12-26', log: { '2026-12-27': 'slip' } }, T))
   assert.deepEqual(quit[DAYS], ['Сб 12-26: без срыва', 'Вс 12-27: срыв'])
+})
+
+test('новая привычка: что уходит в ИИ и как читается ответ', () => {
+  assert.deepEqual(JSON.parse(describeDraft({ name: 'Бег', kind: '' })), { 'вид': 'полезная привычка', 'название': 'Бег' })
+  assert.deepEqual(
+    parseDraft('{"identity":"Я — человек, который бегает.","trigger":"После того как я проснусь","mini":" Надеть кроссовки ","x":1}', ''),
+    { identity: 'бегает', trigger: 'проснусь', mini: 'Надеть кроссовки' },
+  )
+  assert.deepEqual(parseDraft('{"identity":5,"trigger":" Скука ","mini":""}', 'quit'), { trigger: 'Скука' })
+  assert.throws(() => parseDraft('{}', ''), /empty/)
+  assert.equal(parseDraft(JSON.stringify({ mini: 'а'.repeat(500) }), '').mini.length, 120)
 })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Trash2, X } from 'lucide-react'
+import { AdviceButton } from './Advice.jsx'
 import { cleanIdentity, cleanTrigger } from '../lib/habits.js'
 import { countVotes } from '../lib/schedule.js'
 import { WEEKDAYS, votesLabel } from '../lib/dates.js'
@@ -81,7 +82,7 @@ function DaysField({ value, onChange }) {
 }
 
 /** habit без id — заготовка для новой привычки */
-export default function HabitModal({ habit, today, onSubmit, onArchive, onDelete, onClose }) {
+export default function HabitModal({ habit, today, canAdvise, onSubmit, onArchive, onDelete, onClose }) {
   const isNew = !habit?.id
   const [days, setDays] = useState(habit?.days || EVERY_DAY)
   const [kind, setKind] = useState(habit?.kind ?? '')
@@ -91,6 +92,9 @@ export default function HabitModal({ habit, today, onSubmit, onArchive, onDelete
   const quit = kind === 'quit'
   const [remindAt, setRemindAt] = useState(habit?.remindAt ?? '')
   const dialog = useRef(null)
+  const form = useRef(null)
+  const [named, setNamed] = useState(Boolean(habit?.name))
+  const shown = useRef([]) // варианты, которые уже предложил ИИ
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
 
@@ -104,6 +108,24 @@ export default function HabitModal({ habit, today, onSubmit, onArchive, onDelete
       document.body.style.overflow = ''
     }
   }, [isNew])
+
+  // Заполняет пустые поля и свои прошлые варианты; то, что человек вписал сам, не трогает
+  const suggest = async (ai, isAlive) => {
+    const inputs = ['identity', 'trigger', 'mini'].map((key) => [key, form.current.elements.namedItem(key)])
+    const isOwn = (key, value) => value.trim() && !shown.current.some((s) => s[key] === value)
+    const filled = Object.fromEntries(inputs.map(([key, el]) => [key, el.value]).filter(([key, value]) => isOwn(key, value)))
+    const name = form.current.elements.namedItem('name').value.trim()
+    const draft = await ai.getDraft({ name, kind, filled, shown: shown.current }, today)
+    if (!isAlive()) return ''
+    let changed = false
+    for (const [key, el] of inputs) {
+      if (!draft[key] || isOwn(key, el.value)) continue
+      el.value = draft[key]
+      changed = true
+    }
+    shown.current = [...shown.current, draft].slice(-5)
+    return changed ? 'Заполнил поля ниже. Проверьте и поправьте под себя.' : 'Все поля вы уже заполнили сами, я ничего не менял.'
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -158,7 +180,7 @@ export default function HabitModal({ habit, today, onSubmit, onArchive, onDelete
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form ref={form} onSubmit={handleSubmit} className="space-y-4">
         {isNew && (
           <Choice
             label="Какая привычка"
@@ -168,7 +190,17 @@ export default function HabitModal({ habit, today, onSubmit, onArchive, onDelete
             hint={quit ? 'Чистые дни считаются сами. Отмечать нужно только срыв.' : ''}
           />
         )}
-        <Field label="Название привычки" name="name" required defaultValue={habit?.name} placeholder={quit ? 'Не курить' : 'Медитация 10 минут'} />
+        <div>
+          <Field
+            label="Название привычки"
+            name="name"
+            required
+            defaultValue={habit?.name}
+            onChange={(e) => setNamed(Boolean(e.target.value.trim()))}
+            placeholder={quit ? 'Не курить' : 'Медитация 10 минут'}
+          />
+          {isNew && canAdvise && named && <AdviceButton key={kind} className="mt-2" again="Другой вариант" run={suggest} />}
+        </div>
         <Field
           label="Идентичность"
           prefix="Я — человек, который"

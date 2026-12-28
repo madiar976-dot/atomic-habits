@@ -95,7 +95,7 @@ export default function App() {
   const modals = (
     <>
       {syncOpen && <SyncModal sync={sync} onSignIn={signIn} onSignOut={signOut} onErase={() => erase(sync.uid)} hasData={habits.length > 0} onClose={() => setSyncOpen(false)} />}
-      {editing && <HabitModal habit={editing} today={today} onSubmit={submit} onArchive={(h) => setOff(h, offArchived(h, today))} onDelete={remove} onClose={() => setEditing(null)} />}
+      {editing && <HabitModal habit={editing} today={today} canAdvise={sync.canAdvise} onSubmit={submit} onArchive={(h) => setOff(h, offArchived(h, today))} onDelete={remove} onClose={() => setEditing(null)} />}
     </>
   )
 
